@@ -36,8 +36,7 @@ See this repository for known-ID group SCR models with either Bernoulli or Poiss
 
 * If `p.I` is low, members of the same group are rarely detected together.
 * If `p.I = 1`, members of the same group are always detected together.
-
-So far, simulations have only been explored with `p.I = 0.5`.
+* So far, simulations have only been explored with `p.I = 0.5`.
 
 ## MCMC Notes
 
@@ -69,4 +68,19 @@ There are three types of updates that move individual group assignments without 
 2. Choose two members of that group as anchors.
 3. Keep the first anchor in the original group and use the second anchor to start a new group.
 4. For each remaining detected member of the original group, probabilistically assign it to either the original group or the new group, with assignments guided by spatial proximity of individual detections to the two anchors.
-5. Apply a canonical ordering rule so the same split can
+5. Apply a canonical ordering rule so the same split cannot be proposed in multiple equivalent ways.
+6. Choose an available inactive augmented group label for the new group, favoring labels whose activity centers are spatially close to the new group’s anchor.
+7. Update the group assignments, group counts, and group data augmentation inclusion indicators.
+8. Compute the probability of the proposed split and the probability of reversing it with a merge.
+9. Accept or reject the split with a Metropolis-Hastings step.
+
+### Merge Move
+
+1. Pick one group that currently has at least one detected individual.
+2. Identify other groups with at least one detected individual that are eligible to merge with it.
+3. Apply a canonical ordering rule so the same pair of groups cannot be proposed as two equivalent merges.
+4. Choose one eligible second group, favoring groups with nearby activity centers.
+5. Merge the second group into the first group.
+6. Update the group assignments, group counts, and group data augmentation inclusion indicators.
+7. Compute the probability of the proposed merge and the probability of reversing it with a split.
+8. Accept or reject the merge with a Metropolis-Hastings step.
