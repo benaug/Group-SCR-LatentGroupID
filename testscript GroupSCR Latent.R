@@ -12,7 +12,7 @@ nimbleOptions(determinePredictiveNodesInModel = FALSE)
 #Simulate some data
 N.group <- 40 #number of groups
 lambda.G <- 5 #group size parameter (zero-truncated Poisson lambda)
-p0.G <- 0.25 #probability of group visit at activity center
+p0.G <- 0.5 #probability of group visit at activity center
 sigma.G <- 0.5 #group site visit spatial scale parameter
 p.I <- 0.5 #individual detection probability|group site visitation
 K <- 5 #number of occasions.
@@ -22,6 +22,7 @@ buff <- 2 #state space buffer
 data <- sim.GroupSCR(N.group=N.group,lambda.G=lambda.G,p0.G=p0.G,sigma.G=sigma.G,p.I=p.I,K=K,X=X,buff=buff)
 #Is data sufficient to fit model?
 rowSums(data$y.I.obs) #number of detections per detected individual. This model requires some minimal level
+mean(rowSums(data$y.I.obs))
 #but unsure how many is not enough
 
 #latent group membership is informed by detection locations but also
@@ -60,7 +61,7 @@ text(data$s[,1],data$s[,2],data$c.G,cex=0.65)
 points(X,pch=4)
 
 ####Fit model
-M <- 70 #group data augmentation level
+M <- 80 #group data augmentation level
 J <- nrow(data$X) #number of traps
 K <- data$K #number of occasions
 
@@ -140,7 +141,7 @@ conf$addSampler(target = c("N.group"),
                                                  N.group.node=N.group.node,
                                                  calcNodes=calcNodes),silent = TRUE)
 
-#Two groupID updates
+#Two types of groupID updates
 #1) Move single individual updates
 #1a) Move 1 detected individual to another group
 #1b) Swap 1 detected individual between groups
@@ -165,10 +166,8 @@ conf$addSampler(target = paste0("y.I.unobs[1:",M,",1:",J,",1:",K,"]"),
                                                    n.move.d=n.move.d,n.swap.dd=n.swap.dd,
                                                    n.swap.du=n.swap.du,prop.multiplier=prop.multiplier),
                 silent = TRUE)
-
-#2) Merge/Split Sampler: propose to merge 2 groups into 1 or split 1 group into 2
-#spatial information used to split clusters so proposals are smarter
-#get average individual detection locations
+#2) Move individuals and turn on/off a group at the same time
+#get average individual detection locations, used for both
 y.I2D <- apply(data$y.I.obs,c(1,2),sum)
 x.ind <- y.ind <- rep(NA,ni)
 for(i in 1:ni){
@@ -182,12 +181,16 @@ for(i in 1:ni){
   }
 }
 
-cluster.ups <- round(M*0.25) #number of split/merge proposals per iteration. No idea what is optimal.
+#2a) Split/Merge Sampler: proposes to split 1 group into 2 or merge 2 groups into 1
+#Split proposals use two anchor individuals, one for each proposed daughter group
+#Remaining detected individuals are assigned by relative spatial proximity to the two anchors
+#This tends to propose partitions of the whole group into two spatially coherent pieces
+split.ups <- round(M*0.125) #number of split/merge proposals per iteration. No idea what is optimal.
 #spatial proposals are a function of current sigma.G: sigma.prop <- prop.multiplier*sigma.G
 #not sure what is optimal, but I think we want it to be more broad than sigma.G so >1
-prop.multiplier <- 2
+prop.multiplier <- 1.5
 #probability of proposing a split (vs. merge). no idea what is optimal
-p.split <- 0.5
+p.split <- 0.5 #probability of split vs. merge
 y.I.nodes <- Rmodel$expandNodeNames(paste0("y.I.unobs"))
 pd.G.nodes <- Rmodel$expandNodeNames(paste0("pd.G"))
 c.G.nodes <- Rmodel$expandNodeNames(paste0("c.G"))
@@ -199,13 +202,43 @@ N.group.node <- "N.group"
 calcNodes <- c(groupID.nodes,c.G.nodes,c.G.det.nodes,c.G.undet.nodes,
                z.nodes,N.group.node,pd.G.nodes,y.I.nodes,'n')
 conf$addSampler(target = paste0("y.I.unobs[1:",M,",1:",J,",1:",K,"]"),
-                type = 'IDSamplerMergeSplit',control = list(M=M,ni=ni,
-                                                   cluster.ups=cluster.ups,p.split=p.split,
+                type = 'IDSamplerSplitMerge',control = list(M=M,ni=ni,
+                                                   split.ups=split.ups,p.split=p.split,
                                                    prop.multiplier=prop.multiplier,
                                                    y.I.nodes=y.I.nodes,pd.G.nodes=pd.G.nodes,
                                                    c.G.nodes=c.G.nodes,N.group.node=N.group.node,
                                                    c.G.undet.nodes=c.G.undet.nodes,
                                                    calcNodes=calcNodes,x.ind=x.ind,y.ind=y.ind),
+                silent = TRUE)
+
+#2b) Peel/Merge Sampler: proposes to split 1 group into 2 or merge 2 groups into 1
+#Split proposals use one anchor individual to seed a peeled-off daughter group
+#Remaining detected individuals join the peeled-off group based on proximity to that anchor
+#This tends to propose local subcluster splits, often peeling a smaller group from a larger parent
+
+peel.ups <- round(M*0.125) #number of peel/merge proposals per iteration. No idea what is optimal.
+#rho.peel controls the balance of the peel split 
+#larger values put more detected individuals with the peel anchor
+#smaller values leave more detected individuals in the original group
+#an individual with same x.ind and y.ind as anchor has roughly a rho.peel/(1+rho.peel) prob of moving with anchor
+#so, rho.peel=0.5 -> 0.33, rho.peel=1 -> 0.5, rho.peel=2 -> 0.67
+#no idea what is optimal, but it seems like you should favor moving individuals with same mean detection location together
+rho.peel <- 2
+#probability of proposing a split (vs. merge). no idea what is optimal
+p.split <- 0.5
+#spatial proposals are a function of current sigma.G: sigma.prop <- prop.multiplier*sigma.G
+#not sure what is optimal, but I think we want it to be more broad than sigma.G so >1
+prop.multiplier <- 1.5
+conf$addSampler(target = paste0("y.I.unobs[1:",M,",1:",J,",1:",K,"]"),
+                type = 'IDSamplerPeelMerge',
+                control = list(M=M,ni=ni,
+                               peel.ups=peel.ups,p.split=p.split,
+                               prop.multiplier=prop.multiplier,
+                               rho.peel=rho.peel,
+                               y.I.nodes=y.I.nodes,pd.G.nodes=pd.G.nodes,
+                               c.G.nodes=c.G.nodes,N.group.node=N.group.node,
+                               c.G.undet.nodes=c.G.undet.nodes,
+                               calcNodes=calcNodes,x.ind=x.ind,y.ind=y.ind),
                 silent = TRUE)
 
 #add activity center sampler. MH when z==1, propose from prior when z==0

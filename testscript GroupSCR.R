@@ -44,7 +44,7 @@ text(x=data$s[,1],y=data$s[,2],labels=as.character(data$c.G),cex=0.75)
 points(X,pch=4)
 
 ####Fit model
-M <- 70 #group data augmentation level
+M <- 80 #group data augmentation level
 
 #initialize some data objects/latent variables
 inits <- list(lambda.G=lambda.G,p0.G=p0.G,sigma.G=sigma.G,p.I=p.I)
