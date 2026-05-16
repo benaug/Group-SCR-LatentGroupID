@@ -39,6 +39,7 @@ init.group.Latent <- function(data,M=NA,inits=NA,init.multiplier=1.5,initTrue=FA
       these.guys <- which(groupID==detgroups[i])
       s[detgroups[i],] <- colMeans(u[these.guys,,drop=FALSE])
     }
+    z[detgroups]<- 1
   }else{ #otherwise, use kmeans clustering of u
     n.init <- min(ni,M,max(2,ceiling(init.multiplier*ni/lambda.G)))
     n.init <- min(n.init, nrow(unique(u)))

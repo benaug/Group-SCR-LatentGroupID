@@ -38,6 +38,10 @@ See this repository for known-ID group SCR models with either Bernoulli or Poiss
 * If `p.I = 1`, members of the same group are always detected together.
 * So far, simulations have only been explored with `p.I = 0.5`.
 
+6. Given the importance of individual co-detections at the same site-occasion for informing group membership in a model with group cohesion,
+
+I do not believe we can fit this model without individual IDs.
+
 ## MCMC Notes
 
 Both models use N-prior data augmentation for both the number of groups and the number of individuals in each group.
