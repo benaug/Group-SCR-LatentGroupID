@@ -535,12 +535,12 @@ IDSamplerMove1All <- nimbleFunction(
 #daughter anchor b to inactive group center s[h,] - need to split with a nearby latent group
 #3) the active merge partner h in the merge move, using distance between group 
 #centers s[g,] and s[h,] - need to merge two nearby groups
-IDSamplerMergeSplit <- nimbleFunction(
+IDSamplerSplitMerge <- nimbleFunction(
   contains = sampler_BASE,
   setup = function(model,mvSaved,target,control){
     ni <- control$ni
     M <- control$M
-    cluster.ups <- control$cluster.ups
+    split.ups <- control$split.ups
     p.split <- control$p.split
     y.I.nodes <- control$y.I.nodes
     pd.G.nodes <- control$pd.G.nodes
@@ -554,7 +554,7 @@ IDSamplerMergeSplit <- nimbleFunction(
   },
   run = function(){
     sigma.prop <- prop.multiplier*model$sigma.G[1]
-    for(up in 1:cluster.ups){
+    for(up in 1:split.ups){
       move.type <- rbinom(1,1,p.split) #1 is split, 0 is merge
       if(move.type==1){ #Split move
         a.raw <- rcat(1,rep(1/ni,ni))
@@ -581,8 +581,8 @@ IDSamplerMergeSplit <- nimbleFunction(
             if(ind!=a & ind!=b){
               d2.g <- (x.ind[ind]-x.ind[a])^2 + (y.ind[ind]-y.ind[a])^2
               d2.h <- (x.ind[ind]-x.ind[b])^2 + (y.ind[ind]-y.ind[b])^2
-              w.g <- exp(-d2.g/(2*sigma.prop^2))
-              w.h <- exp(-d2.h/(2*sigma.prop^2))
+              w.g <- exp(-d2.g/(2*sigma.prop^2)) + 1e-12
+              w.h <- exp(-d2.h/(2*sigma.prop^2)) + 1e-12
               p.h <- w.h/(w.g+w.h)
               to.h <- rbinom(1,1,p.h)
               if(to.h==1){
@@ -656,13 +656,17 @@ IDSamplerMergeSplit <- nimbleFunction(
                   }
                 }
               }
-              prop.merge.back[1:n.keep.back] <- prop.merge.back[1:n.keep.back]/sum(prop.merge.back[1:n.keep.back])
-              log.q.h.back <- log(prop.merge.back[pick.h.back])
-              log.q.for <- log(p.split) + log(n.G0) - log(ni) - log(n.G0-1) +
-                log.q.h.for + log.q.part
-              log.q.back <- log(1-p.split) + log(c.G.det.g.new) - log(ni) + log.q.h.back
-              log.MH <- (lp.proposed + log.q.back) - (lp.initial + log.q.for)
-              accept <- decide(log.MH)
+              if(n.keep.back > 0 & pick.h.back > 0){
+                prop.merge.back[1:n.keep.back] <- prop.merge.back[1:n.keep.back]/sum(prop.merge.back[1:n.keep.back])
+                log.q.h.back <- log(prop.merge.back[pick.h.back])
+                log.q.for <- log(p.split) + log(n.G0) - log(ni) - log(n.G0-1) +
+                  log.q.h.for + log.q.part
+                log.q.back <- log(1-p.split) + log(c.G.det.g.new) - log(ni) + log.q.h.back
+                log.MH <- (lp.proposed + log.q.back) - (lp.initial + log.q.for)
+                accept <- decide(log.MH)
+              }else{
+                accept <- FALSE
+              }
               if(accept){
                 mvSaved["groupID",1][1:ni] <<- model[["groupID"]][1:ni]
                 mvSaved["c.G",1][g] <<- model[["c.G"]][g]
@@ -768,8 +772,8 @@ IDSamplerMergeSplit <- nimbleFunction(
             if(ind!=a & ind!=b){
               d2.g <- (x.ind[ind]-x.ind[a])^2 + (y.ind[ind]-y.ind[a])^2
               d2.h <- (x.ind[ind]-x.ind[b])^2 + (y.ind[ind]-y.ind[b])^2
-              w.g <- exp(-d2.g/(2*sigma.prop^2))
-              w.h <- exp(-d2.h/(2*sigma.prop^2))
+              w.g <- exp(-d2.g/(2*sigma.prop^2)) + 1e-12
+              w.h <- exp(-d2.h/(2*sigma.prop^2)) + 1e-12
               p.h <- w.h/(w.g+w.h)
               if(groupID.old[ind]==h){
                 log.q.part.back <- log.q.part.back + log(p.h)
@@ -792,12 +796,322 @@ IDSamplerMergeSplit <- nimbleFunction(
                 pick.h.back <- jj
               }
             }
-            prop.h.back <- prop.h.back/sum(prop.h.back)
-            log.q.h.back <- log(prop.h.back[pick.h.back])
-            log.q.for <- log(1-p.split)+ log(length(G)) - log(ni) + log.q.h.for
-            log.q.back <- log(p.split) + log(n.det.merged) - log(ni) - log(n.det.merged-1) + log.q.h.back + log.q.part.back
-            log.MH <- (lp.proposed + log.q.back) - (lp.initial + log.q.for)
-            accept <- decide(log.MH)
+            if(pick.h.back > 0){
+              prop.h.back <- prop.h.back/sum(prop.h.back)
+              log.q.h.back <- log(prop.h.back[pick.h.back])
+              log.q.for <- log(1-p.split)+ log(length(G)) - log(ni) + log.q.h.for
+              log.q.back <- log(p.split) + log(n.det.merged) - log(ni) - log(n.det.merged-1) + log.q.h.back + log.q.part.back
+              log.MH <- (lp.proposed + log.q.back) - (lp.initial + log.q.for)
+              accept <- decide(log.MH)
+            }else{
+              accept <- FALSE
+            }
+          }else{
+            accept <- FALSE
+          }
+          if(accept){
+            mvSaved["groupID",1][1:ni] <<- model[["groupID"]][1:ni]
+            mvSaved["c.G",1][g] <<- model[["c.G"]][g]
+            mvSaved["c.G",1][h] <<- model[["c.G"]][h]
+            mvSaved["c.G.det",1][g] <<- model[["c.G.det"]][g]
+            mvSaved["c.G.det",1][h] <<- model[["c.G.det"]][h]
+            mvSaved["c.G.undet",1][g] <<- model[["c.G.undet"]][g]
+            mvSaved["c.G.undet",1][h] <<- model[["c.G.undet"]][h]
+            mvSaved["z",1][g] <<- model[["z"]][g]
+            mvSaved["z",1][h] <<- model[["z"]][h]
+            mvSaved["pd.G",1][h,] <<- model[["pd.G"]][h,]
+            mvSaved["N.group",1][1] <<- model[["N.group"]]
+          }else{
+            model[["groupID"]][1:ni] <<- groupID.old
+            model[["c.G"]][g] <<- c.G.g.old
+            model[["c.G"]][h] <<- c.G.h.old
+            model[["c.G.det"]][g] <<- c.G.det.g.old
+            model[["c.G.det"]][h] <<- c.G.det.h.old
+            model[["z"]][g] <<- z.g.old
+            model[["z"]][h] <<- z.h.old
+            model[["N.group"]] <<- N.group.old
+            model[["pd.G"]][h,] <<- mvSaved["pd.G",1][h,]
+            model$calculate(c.G.undet.nodes[swapped])
+            model$calculate(y.I.nodes[swapped])
+            model$calculate(c.G.nodes[swapped])
+            model$calculate(N.group.node)
+          }
+        }
+      }
+    }
+    model$n[1] <<- Getncap(groupID=model$groupID[1:ni],M=M,ni=ni)
+    copy(from = model,to = mvSaved,row = 1,nodes = calcNodes,logProb = TRUE)
+  },
+  methods = list(reset = function(){})
+)
+
+IDSamplerPeelMerge <- nimbleFunction(
+  contains = sampler_BASE,
+  setup = function(model,mvSaved,target,control){
+    ni <- control$ni
+    M <- control$M
+    peel.ups <- control$peel.ups
+    p.split <- control$p.split
+    y.I.nodes <- control$y.I.nodes
+    pd.G.nodes <- control$pd.G.nodes
+    c.G.nodes <- control$c.G.nodes
+    c.G.undet.nodes <- control$c.G.undet.nodes
+    N.group.node <- control$N.group.node
+    prop.multiplier <- control$prop.multiplier
+    rho.peel <- control$rho.peel
+    calcNodes <- control$calcNodes
+    x.ind <- control$x.ind
+    y.ind <- control$y.ind
+  },
+  run = function(){
+    sigma.prop <- prop.multiplier*model$sigma.G[1]
+    for(up in 1:peel.ups){
+      move.type <- rbinom(1,1,p.split)
+      if(move.type==1){ #Peel move
+        a.raw <- rcat(1,rep(1/ni,ni))
+        g <- model$groupID[a.raw]
+        G0 <- which(model$groupID[1:ni]==g)
+        n.G0 <- length(G0)
+        if(n.G0>1){
+          a <- min(G0)
+          b.cands <- G0[G0!=a]
+          b <- b.cands[rcat(1,rep(1/length(b.cands),length(b.cands)))]
+          groupID.old <- model$groupID[1:ni]
+          c.G.g.old <- model$c.G[g]
+          c.G.det.g.old <- model$c.G.det[g]
+          z.g.old <- model$z[g]
+          N.group.old <- model$N.group[1]
+          propID <- groupID.old
+          propID[a] <- g
+          propID[b] <- -1
+          log.q.part <- 0
+          scan.inds <- G0
+          n.scan.inds <- length(scan.inds)
+          for(ii in 1:n.scan.inds){
+            ind <- scan.inds[ii]
+            if(ind!=a & ind!=b){
+              d2.h <- (x.ind[ind]-x.ind[b])^2 + (y.ind[ind]-y.ind[b])^2
+              w.h <- exp(-d2.h/(2*sigma.prop^2)) + 1e-12
+              p.h <- rho.peel*w.h/(1+rho.peel*w.h)
+              to.h <- rbinom(1,1,p.h)
+              if(to.h==1){
+                propID[ind] <- -1
+                log.q.part <- log.q.part + log(p.h)
+              }else{
+                propID[ind] <- g
+                log.q.part <- log.q.part + log(1-p.h)
+              }
+            }
+          }
+          G <- which(propID[1:ni]==g)
+          H <- which(propID[1:ni]==-1)
+          c.G.det.g.new <- length(G)
+          c.G.det.h.new <- length(H)
+          c.G.undet.total <- c.G.g.old - c.G.det.g.old
+          if(b==min(H)){
+            eligible.h <- which(model$z==0 & model$c.G>=c.G.det.h.new & model$c.G<=(c.G.det.h.new+c.G.undet.total))
+            n.eligible.h <- length(eligible.h)
+            if(n.eligible.h>0){
+              prop.h <- rep(0,n.eligible.h)
+              for(jj in 1:n.eligible.h){
+                hh <- eligible.h[jj]
+                d2 <- (x.ind[b]-model$s[hh,1])^2 + (y.ind[b]-model$s[hh,2])^2
+                prop.h[jj] <- exp(-d2/(2*sigma.prop^2)) + 1e-12
+              }
+              prop.h <- prop.h/sum(prop.h)
+              pick.h <- rcat(1,prob=prop.h)
+              h <- eligible.h[pick.h]
+              log.q.h.for <- log(prop.h[pick.h])
+              swapped <- c(g,h)
+              c.G.h.old <- model$c.G[h]
+              c.G.det.h.old <- model$c.G.det[h]
+              z.h.old <- model$z[h]
+              lp.initial.y <- model$getLogProb(y.I.nodes[swapped])
+              lp.initial.count <- model$getLogProb(c.G.nodes[swapped])
+              lp.initial.z <- lgamma(model$N.group[1]+1) + lgamma(M-model$N.group[1]+1)
+              lp.initial.N.group <- model$getLogProb(N.group.node)
+              lp.initial.order <- lgamma(c.G.g.old + 1)
+              lp.initial <- lp.initial.y + lp.initial.count + lp.initial.z + lp.initial.N.group + lp.initial.order
+              propID[H] <- h
+              model$groupID[1:ni] <<- propID[1:ni]
+              model$z[h] <<- 1
+              model$N.group[1] <<- model$N.group[1] + 1
+              model$c.G.det[g] <<- c.G.det.g.new
+              model$c.G.det[h] <<- c.G.det.h.new
+              model$c.G[g] <<- c.G.g.old - c.G.h.old
+              model$calculate(pd.G.nodes[h])
+              model$calculate(c.G.undet.nodes[swapped])
+              lp.proposed.y <- model$calculate(y.I.nodes[swapped])
+              lp.proposed.count <- model$calculate(c.G.nodes[swapped])
+              lp.proposed.z <- lgamma(model$N.group[1]+1) + lgamma(M-model$N.group[1]+1)
+              lp.proposed.N.group <- model$calculate(N.group.node)
+              lp.proposed.order <- lgamma(model$c.G[g] + 1) + lgamma(model$c.G[h] + 1)
+              lp.proposed <- lp.proposed.y + lp.proposed.count + lp.proposed.z + lp.proposed.N.group + lp.proposed.order
+              n.keep.back <- 0
+              active.detected <- which(model$z==1 & model$c.G.det>0)
+              h.cands.back <- active.detected[active.detected!=g]
+              n.h.cands.back <- length(h.cands.back)
+              prop.merge.back <- rep(0,n.h.cands.back)
+              pick.h.back <- 0
+              if(n.h.cands.back>0){
+                for(jj in 1:n.h.cands.back){
+                  hh <- h.cands.back[jj]
+                  H.tmp <- which(model$groupID[1:ni]==hh)
+                  if(min(G)<min(H.tmp)){
+                    n.keep.back <- n.keep.back + 1
+                    d2 <- (model$s[g,1]-model$s[hh,1])^2 + (model$s[g,2]-model$s[hh,2])^2
+                    prop.merge.back[n.keep.back] <- exp(-d2/(2*sigma.prop^2)) + 1e-12
+                    if(hh==h) pick.h.back <- n.keep.back
+                  }
+                }
+              }
+              if(n.keep.back>0 & pick.h.back>0){
+                prop.merge.back[1:n.keep.back] <- prop.merge.back[1:n.keep.back]/sum(prop.merge.back[1:n.keep.back])
+                log.q.h.back <- log(prop.merge.back[pick.h.back])
+                log.q.for <- log(p.split) + log(n.G0) - log(ni) - log(n.G0-1) + log.q.h.for + log.q.part
+                log.q.back <- log(1-p.split) + log(c.G.det.g.new) - log(ni) + log.q.h.back
+                log.MH <- (lp.proposed + log.q.back) - (lp.initial + log.q.for)
+                accept <- decide(log.MH)
+              }else{
+                accept <- FALSE
+              }
+              if(accept){
+                mvSaved["groupID",1][1:ni] <<- model[["groupID"]][1:ni]
+                mvSaved["c.G",1][g] <<- model[["c.G"]][g]
+                mvSaved["c.G",1][h] <<- model[["c.G"]][h]
+                mvSaved["c.G.det",1][g] <<- model[["c.G.det"]][g]
+                mvSaved["c.G.det",1][h] <<- model[["c.G.det"]][h]
+                mvSaved["c.G.undet",1][g] <<- model[["c.G.undet"]][g]
+                mvSaved["c.G.undet",1][h] <<- model[["c.G.undet"]][h]
+                mvSaved["z",1][g] <<- model[["z"]][g]
+                mvSaved["z",1][h] <<- model[["z"]][h]
+                mvSaved["pd.G",1][h,] <<- model[["pd.G"]][h,]
+                mvSaved["N.group",1][1] <<- model[["N.group"]]
+              }else{
+                model[["groupID"]][1:ni] <<- groupID.old
+                model[["c.G"]][g] <<- c.G.g.old
+                model[["c.G"]][h] <<- c.G.h.old
+                model[["c.G.det"]][g] <<- c.G.det.g.old
+                model[["c.G.det"]][h] <<- c.G.det.h.old
+                model[["z"]][g] <<- z.g.old
+                model[["z"]][h] <<- z.h.old
+                model[["N.group"]] <<- N.group.old
+                model[["pd.G"]][h,] <<- mvSaved["pd.G",1][h,]
+                model$calculate(c.G.undet.nodes[swapped])
+                model$calculate(y.I.nodes[swapped])
+                model$calculate(c.G.nodes[swapped])
+                model$calculate(N.group.node)
+              }
+            }
+          }
+        }
+      }
+      if(move.type==0){ #Merge move
+        a.raw <- rcat(1,rep(1/ni,ni))
+        g <- model$groupID[a.raw]
+        G <- which(model$groupID[1:ni]==g)
+        active.detected <- which(model$z==1 & model$c.G.det>0)
+        h.cands <- active.detected[active.detected!=g]
+        n.h.cands <- length(h.cands)
+        n.keep <- 0
+        h.keep <- h.cands
+        if(n.h.cands>0){
+          for(jj in 1:n.h.cands){
+            hh <- h.cands[jj]
+            H.tmp <- which(model$groupID[1:ni]==hh)
+            if(min(G)<min(H.tmp)){
+              n.keep <- n.keep + 1
+              h.keep[n.keep] <- hh
+            }
+          }
+        }
+        if(n.keep>0){
+          prop.merge <- rep(0,n.keep)
+          for(jj in 1:n.keep){
+            hh <- h.keep[jj]
+            d2 <- (model$s[g,1]-model$s[hh,1])^2 + (model$s[g,2]-model$s[hh,2])^2
+            prop.merge[jj] <- exp(-d2/(2*sigma.prop^2)) + 1e-12
+          }
+          prop.merge <- prop.merge/sum(prop.merge)
+          pick.h <- rcat(1,prob=prop.merge)
+          h <- h.keep[pick.h]
+          log.q.h.for <- log(prop.merge[pick.h])
+          H <- which(model$groupID[1:ni]==h)
+          a <- min(G)
+          b <- min(H)
+          swapped <- c(g,h)
+          groupID.old <- model$groupID[1:ni]
+          c.G.g.old <- model$c.G[g]
+          c.G.h.old <- model$c.G[h]
+          c.G.det.g.old <- model$c.G.det[g]
+          c.G.det.h.old <- model$c.G.det[h]
+          z.g.old <- model$z[g]
+          z.h.old <- model$z[h]
+          N.group.old <- model$N.group[1]
+          c.G.undet.total.old <- c.G.g.old + c.G.h.old - c.G.det.g.old - c.G.det.h.old
+          lp.initial.y <- model$getLogProb(y.I.nodes[swapped])
+          lp.initial.count <- model$getLogProb(c.G.nodes[swapped])
+          lp.initial.z <- lgamma(model$N.group[1]+1) + lgamma(M-model$N.group[1]+1)
+          lp.initial.N.group <- model$getLogProb(N.group.node)
+          lp.initial.order <- lgamma(c.G.g.old + 1) + lgamma(c.G.h.old + 1)
+          lp.initial <- lp.initial.y + lp.initial.count + lp.initial.z + lp.initial.N.group + lp.initial.order
+          inds.h <- which(model$groupID[1:ni]==h)
+          if(length(inds.h)>0){
+            model$groupID[inds.h] <<- g
+          }
+          model$c.G[g] <<- c.G.g.old + c.G.h.old
+          model$c.G.det[g] <<- c.G.det.g.old + c.G.det.h.old
+          model$c.G.det[h] <<- 0
+          model$z[h] <<- 0
+          model$N.group[1] <<- model$N.group[1] - 1
+          model$calculate(pd.G.nodes[h])
+          model$calculate(c.G.undet.nodes[swapped])
+          lp.proposed.y <- model$calculate(y.I.nodes[swapped])
+          lp.proposed.count <- model$calculate(c.G.nodes[swapped])
+          lp.proposed.z <- lgamma(model$N.group[1]+1) + lgamma(M-model$N.group[1]+1)
+          lp.proposed.N.group <- model$calculate(N.group.node)
+          lp.proposed.order <- lgamma(model$c.G[g] + 1)
+          lp.proposed <- lp.proposed.y + lp.proposed.count + lp.proposed.z + lp.proposed.N.group + lp.proposed.order
+          log.q.part.back <- 0
+          all.inds <- which(groupID.old==g | groupID.old==h)
+          n.all.inds <- length(all.inds)
+          for(ii in 1:n.all.inds){
+            ind <- all.inds[ii]
+            if(ind!=a & ind!=b){
+              d2.h <- (x.ind[ind]-x.ind[b])^2 + (y.ind[ind]-y.ind[b])^2
+              w.h <- exp(-d2.h/(2*sigma.prop^2)) + 1e-12
+              p.h <- rho.peel*w.h/(1+rho.peel*w.h)
+              if(groupID.old[ind]==h){
+                log.q.part.back <- log.q.part.back + log(p.h)
+              }else{
+                log.q.part.back <- log.q.part.back + log(1-p.h)
+              }
+            }
+          }
+          inactive.back <- which(model$z==0 & model$c.G>=c.G.det.h.old & model$c.G<=(c.G.det.h.old+c.G.undet.total.old))
+          n.inactive.back <- length(inactive.back)
+          n.det.merged <- c.G.det.g.old + c.G.det.h.old
+          if(n.inactive.back>0){
+            prop.h.back <- rep(0,n.inactive.back)
+            pick.h.back <- 0
+            for(jj in 1:n.inactive.back){
+              hh <- inactive.back[jj]
+              d2 <- (x.ind[b]-model$s[hh,1])^2 + (y.ind[b]-model$s[hh,2])^2
+              prop.h.back[jj] <- exp(-d2/(2*sigma.prop^2)) + 1e-12
+              if(hh==h){
+                pick.h.back <- jj
+              }
+            }
+            if(pick.h.back>0){
+              prop.h.back <- prop.h.back/sum(prop.h.back)
+              log.q.h.back <- log(prop.h.back[pick.h.back])
+              log.q.for <- log(1-p.split) + log(length(G)) - log(ni) + log.q.h.for
+              log.q.back <- log(p.split) + log(n.det.merged) - log(ni) - log(n.det.merged-1) + log.q.h.back + log.q.part.back
+              log.MH <- (lp.proposed + log.q.back) - (lp.initial + log.q.for)
+              accept <- decide(log.MH)
+            }else{
+              accept <- FALSE
+            }
           }else{
             accept <- FALSE
           }
