@@ -101,7 +101,7 @@ the number of groups. Conversely, performance will be worse in the opposite dire
 
 I am roughly 95% confident this level bias for these simulation scenarios with weaker group ID information is
 due to weak identifiability of smaller groups, particularly singletons, which tend to get merged with larger neighbors, 
-and the MCMC algorithm is correct with no critical bugs in the code.
+and the MCMC algorithm is correct with no critical bugs in the code. I will interrogate this more later.
 
 
 ## MCMC Notes

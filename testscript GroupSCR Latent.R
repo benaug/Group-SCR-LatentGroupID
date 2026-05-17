@@ -141,7 +141,7 @@ conf$addSampler(target = c("N.group"),
                                                  N.group.node=N.group.node,
                                                  calcNodes=calcNodes),silent = TRUE)
 
-#Two types of groupID updates
+#Two types of groupID updates - move single individuals and split/merge groups
 #1) Move single individual updates
 #1a) Move 1 detected individual to another group
 #1b) Swap 1 detected individual between groups
@@ -247,10 +247,8 @@ for(i in 1:M){
                   type = 'sSampler',control=list(i=i,xlim=data$xlim,ylim=data$ylim),silent = TRUE)
 }
 
-#AF slice really improves mixing, but slower than independent RW samplers. Probably a good trade-off.
-#But does improved mixing for these params propagate to N.ind and N.group?
-#Anyways, they won't help if posterior correlation is not strong. Depends on true parameter values, design, etc.
-#RW_block may be efficient, but probably keep independent samplers, too.
+#AF slice really improves mixing, but slower than block_RW sampler.
+#Since n mixing is slow, I've been using RW_block.
 # conf$removeSampler(c("p.I","p0.G","sigma.G"))
 # conf$addSampler(target = c("p.I","p0.G","sigma.G"),
 #                 type = 'AF_slice',
@@ -271,6 +269,7 @@ Cmcmc <- compileNimble(Rmcmc, project = Rmodel)
 #Run the model
 start.time2 <- Sys.time()
 Cmcmc$run(5000,reset=FALSE) #short run for demonstration. Can run again to continue sampling where it stopped.
+#you may need to run many iterations for convergence and then a good posterior effective sample size
 end.time <- Sys.time()
 end.time-start.time  # total time for compilation, replacing samplers, and fitting
 end.time-start.time2 # post-compilation run time

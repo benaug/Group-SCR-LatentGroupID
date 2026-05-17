@@ -156,3 +156,19 @@ data$N.ind #true number of individuals
 #check posterior correlation
 round(cor(mcmc(mvSamples[250:nrow(mvSamples),])),2)
 
+
+#final posterior state, can compare to data plot above
+par(mfrow=c(1,1),ask=FALSE)
+plot(NA,pch=16,xlim=xlim,ylim=ylim,xlab="X",ylab="Y",main="Final Posterior States")
+capi <- which(rowSums(Cmodel$y.I)>0)
+y.I2D <- apply(Cmodel$y.I,c(1,2),sum)
+for(i in capi){
+  trapcap <- which(y.I2D[i,]>0)
+  for(j in trapcap){
+    ID <- Cmodel$groupID[i]
+    lines(x=c(Cmodel$s[ID,1],X[j,1]),y=c(Cmodel$s[ID,2],X[j,2]),lty=1,col="#999999",lwd=2)
+  }
+}
+points(Cmodel$s[Cmodel$z==1,],cex=2,col="#56B4E9",pch=16)
+text(Cmodel$s[Cmodel$z==1,1],Cmodel$s[Cmodel$z==1,2],Cmodel$c.G[Cmodel$z==1],cex=0.65)
+points(X,pch=4)
