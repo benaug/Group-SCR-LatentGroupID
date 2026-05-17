@@ -21,11 +21,11 @@ sim.GroupSCR <- function(N.group=NA,lambda.G=NA,p0.G=NA,sigma.G=NA,p.I=NA,K=NA,X
     }
   }
   #Group membership stuff
-  c.G <- rzapois(N.group,lambda.G)
-  N.ind <- sum(c.G)
-  groupID <- rep(1:N.group,times=c.G)
+  c.G <- rzapois(N.group,lambda.G) #per group individual abundance
+  N.ind <- sum(c.G) #total individual abundance
+  groupID <- rep(1:N.group,times=c.G) #assign individuals group IDs
   
-  #Simulate observed individual history
+  #Simulate individual detection history
   y.I <- array(0,dim=c(N.ind,J,K))
   for(i in 1:N.ind){
     for(j in 1:J){
